@@ -41,6 +41,7 @@
  "Zu {0} habe ich keinen Tankvorgang. Anderes Datum oder „nein“.": "{0} pylimo nėra. Kita data arba „ne“.",
  "Zu {0} habe ich keinen Tankvorgang. Anderes Datum oder „neu“.": "{0} pylimo nėra. Kita data arba „naujas“.",
  "Kein Tankvorgang zum Zuordnen gefunden.": "Nerasta pylimo, kuriam būtų galima priskirti.",
+ "Aktueller Strompreis": "Dabartinis elektros tarifas",
  "Strom": "Elektra",
  "Kraftstoff": "Degalai",
  "Bitte schick mir den Beleg (Foto vom Bon oder der Zapfsäule) oder tippe: Menge Betrag, z. B. 45,93 105,13": "Atsiųskite man įrodymą (čekio arba kolonėlės nuotrauką) arba parašykite: kiekis suma, pvz., 45,93 105,13",

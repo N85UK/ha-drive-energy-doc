@@ -16,18 +16,21 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.components.http.auth import async_sign_path
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.loader import async_get_integration
 
-from .const import CONF_KIND, CONF_PLATE, CONF_PLATE_COUNTRY, DOMAIN, KIND_SETTINGS, PANEL_PATH, PANEL_URL, PLATE_CODES, PLATE_NAMES
-from . import messages, plate
+from .const import CONF_EL_PRICE, CONF_KIND, CONF_PLATE, CONF_PLATE_COUNTRY, DOMAIN, KIND_SETTINGS, PANEL_PATH, PANEL_URL, PLATE_CODES, PLATE_NAMES
+from . import messages, plate, tariff
 from .vehicle import PANEL_SIGNAL, Vehicle
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = ["sensor", "button"]
+CURRENT_ELECTRIC_PRICE = "current_electric_price"
 
 
 def _vehicles(hass: HomeAssistant) -> dict[str, Vehicle]:
@@ -51,7 +54,9 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.data.get(CONF_KIND) == KIND_SETTINGS:
-        return True  # globale Einstellungen werden bei Bedarf live gelesen, kein Neuladen der Fahrzeuge nötig
+        _track_panel_tariff(hass, entry)
+        entry.async_on_unload(entry.add_update_listener(_reload))
+        return True
     vehicle = Vehicle(hass, entry)
     await vehicle.async_setup()
     _vehicles(hass)[entry.entry_id] = vehicle
@@ -63,6 +68,33 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def _reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+@callback
+def _track_panel_tariff(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Publish the current global rate to open fuel logs, independently of charging."""
+    source = entry.options.get(CONF_EL_PRICE, entry.data.get(CONF_EL_PRICE))
+    if source is None or not str(source).strip():
+        return
+    root = hass.data.setdefault(DOMAIN, {})
+
+    @callback
+    def update(_event=None) -> None:
+        price = tariff.read_rate(hass, source)
+        if CURRENT_ELECTRIC_PRICE not in root or root[CURRENT_ELECTRIC_PRICE] != price:
+            root[CURRENT_ELECTRIC_PRICE] = price
+            async_dispatcher_send(hass, PANEL_SIGNAL, {"event": "changed"})
+
+    @callback
+    def clear() -> None:
+        root.pop(CURRENT_ELECTRIC_PRICE, None)
+        async_dispatcher_send(hass, PANEL_SIGNAL, {"event": "changed"})
+
+    if entity_id := tariff.source_entity(source):
+        entry.async_on_unload(async_track_state_change_event(hass, [entity_id], update))
+    entry.async_on_unload(hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, update))
+    entry.async_on_unload(clear)
+    update()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -261,11 +293,15 @@ def ws_subscribe(hass, connection, msg) -> None:
 @websocket_api.async_response
 async def ws_list(hass, connection, msg) -> None:
     out = []
+    domain_data = hass.data.get(DOMAIN, {})
     for eid, v in _vehicles(hass).items():
         entries = v.entries_with_stats()
         for e in entries:
             e["photo_urls"] = [_signed(hass, f"/api/drive_energy_doc/photo/{eid}/{n}") for n in e.get("photos", [])]
-        out.append({"id": eid, "name": v.name, "image": v.image_entity(), "image_url": _signed(hass, f"/api/drive_energy_doc/vehicle_image/{v.image_file}") if v.image_file else None, "plate": v.plate, "type": v.vehicle_type(), "plate_country": v.plate_country(), "plate_code": PLATE_CODES.get(v.plate_country(), "D"), "unit": v.unit, "units": v.units, "phev": v.phev, "energy": v.energy, "summary": {**v.summary(), "last": None}, "entries": list(reversed(entries)), "csv_url": _signed(hass, f"/api/drive_energy_doc/export/{eid}", 10)})
+        vehicle = {"id": eid, "name": v.name, "image": v.image_entity(), "image_url": _signed(hass, f"/api/drive_energy_doc/vehicle_image/{v.image_file}") if v.image_file else None, "plate": v.plate, "type": v.vehicle_type(), "plate_country": v.plate_country(), "plate_code": PLATE_CODES.get(v.plate_country(), "D"), "unit": v.unit, "units": v.units, "phev": v.phev, "energy": v.energy, "summary": {**v.summary(), "last": None}, "entries": list(reversed(entries)), "csv_url": _signed(hass, f"/api/drive_energy_doc/export/{eid}", 10)}
+        if (v.electric or v.phev) and CURRENT_ELECTRIC_PRICE in domain_data:
+            vehicle[CURRENT_ELECTRIC_PRICE] = domain_data[CURRENT_ELECTRIC_PRICE]
+        out.append(vehicle)
     connection.send_result(msg["id"], out)
 
 

@@ -9,14 +9,23 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from .receipt import currency_symbol, home_currency
 
 
+def source_entity(source: str | float | None) -> str | None:
+    """Return the tariff entity to watch, or None for a fixed price."""
+    if isinstance(source, str):
+        name = source.strip()
+        if re.fullmatch(r"[a-z][a-z0-9_]*\.[a-z0-9_]+", name):
+            return name
+    return None
+
+
 def read_rate(hass, source: str | float | None) -> float | None:
     """Read a fixed price or a tariff entity. Unitless prices use major currency units."""
     if source is None:
         return None
     raw = str(source).strip()
     unit = ""
-    if re.fullmatch(r"[a-z][a-z0-9_]*\.[a-z0-9_]+", raw):
-        state = hass.states.get(raw)
+    if entity_id := source_entity(source):
+        state = hass.states.get(entity_id)
         if state is None:
             return None
         raw = str(state.state)

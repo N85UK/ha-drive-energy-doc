@@ -41,6 +41,7 @@
  "Zu {0} habe ich keinen Tankvorgang. Anderes Datum oder „nein“.": "На дан {0} нема точења. Други датум или „не“.",
  "Zu {0} habe ich keinen Tankvorgang. Anderes Datum oder „neu“.": "На дан {0} нема точења. Други датум или „ново“.",
  "Kein Tankvorgang zum Zuordnen gefunden.": "Није пронађено точење коме би се доделило.",
+ "Aktueller Strompreis": "Тренутна цена електричне енергије",
  "Strom": "Струја",
  "Kraftstoff": "Гориво",
  "Bitte schick mir den Beleg (Foto vom Bon oder der Zapfsäule) oder tippe: Menge Betrag, z. B. 45,93 105,13": "Пошаљите ми доказ (фотографију рачуна или пумпе) или напишите: количина износ, нпр. 45,93 105,13",

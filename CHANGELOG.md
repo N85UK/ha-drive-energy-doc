@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 (29.11.2026)
+
+- The Fuel log shows the current electricity tariff between charges and updates it when the configured rate changes.
+- On GBP installations, electric charging rates appear in p/kWh and charge totals in pounds. Each completed charge shows its recorded rate.
+
 ## 0.2.0 (29.11.2026)
 
 First N85UK fork release, based on AlphaLima 0.1.87.

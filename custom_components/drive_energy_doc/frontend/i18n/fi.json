@@ -41,6 +41,7 @@
  "Zu {0} habe ich keinen Tankvorgang. Anderes Datum oder „nein“.": "Päivänä {0} ei ole tankkausta. Toinen päivämäärä tai ”ei”.",
  "Zu {0} habe ich keinen Tankvorgang. Anderes Datum oder „neu“.": "Päivänä {0} ei ole tankkausta. Toinen päivämäärä tai ”uusi”.",
  "Kein Tankvorgang zum Zuordnen gefunden.": "Tankkausta, johon tämän voisi liittää, ei löytynyt.",
+ "Aktueller Strompreis": "Nykyinen sähkön hinta",
  "Strom": "Sähkö",
  "Kraftstoff": "Polttoaine",
  "Bitte schick mir den Beleg (Foto vom Bon oder der Zapfsäule) oder tippe: Menge Betrag, z. B. 45,93 105,13": "Lähetä minulle kuitti (kuva kuitista tai pumpusta) tai kirjoita: määrä summa, esim. 45,93 105,13",

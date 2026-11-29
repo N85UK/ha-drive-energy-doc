@@ -41,6 +41,7 @@
  "Zu {0} habe ich keinen Tankvorgang. Anderes Datum oder „nein“.": "На {0} няма зареждане. Друга дата или „не“.",
  "Zu {0} habe ich keinen Tankvorgang. Anderes Datum oder „neu“.": "На {0} няма зареждане. Друга дата или „ново“.",
  "Kein Tankvorgang zum Zuordnen gefunden.": "Не е намерено зареждане, към което да се отнесе.",
+ "Aktueller Strompreis": "Текуща цена на електроенергията",
  "Strom": "Електроенергия",
  "Kraftstoff": "Гориво",
  "Bitte schick mir den Beleg (Foto vom Bon oder der Zapfsäule) oder tippe: Menge Betrag, z. B. 45,93 105,13": "Изпратете ми документа (снимка на бележката или колонката) или напишете: количество сума, напр. 45,93 105,13",

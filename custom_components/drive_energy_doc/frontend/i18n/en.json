@@ -41,6 +41,7 @@
  "Zu {0} habe ich keinen Tankvorgang. Anderes Datum oder „nein“.": "There is no refuelling on {0}. Another date or \"no\".",
  "Zu {0} habe ich keinen Tankvorgang. Anderes Datum oder „neu“.": "There is no refuelling on {0}. Another date or \"new\".",
  "Kein Tankvorgang zum Zuordnen gefunden.": "No refuelling found to assign this to.",
+ "Aktueller Strompreis": "Current electricity rate",
  "Strom": "Electricity",
  "Kraftstoff": "Fuel",
  "Bitte schick mir den Beleg (Foto vom Bon oder der Zapfsäule) oder tippe: Menge Betrag, z. B. 45,93 105,13": "Please send me the receipt (photo of the receipt or the pump) or type: quantity amount, e.g. 45.93 105.13",

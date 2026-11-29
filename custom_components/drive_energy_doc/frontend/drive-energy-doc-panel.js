@@ -5,7 +5,7 @@ const FUEL_GRADES = { diesel: "Diesel", diesel_premium: "Diesel Premium", e10: "
 const COLS = ["nr", "date", "start", "end", "lfrom", "lto", "km", "station", "qty", "ctype", "kcar", "kwb", "pavg", "ppk", "price", "total", "cons", "sol", "loss", "receipt", "note", "act"];
 const DEF_HIDE = ["start", "end", "lfrom", "lto", "ctype", "kcar", "kwb", "pavg", "ppk"];   // Laden von / bis: vorhanden, aber zunächst ausgeblendet
 
-const VERSION = "0.2.0";
+const VERSION = "0.2.1";
 
 class DriveEnergyDocPanel extends HTMLElement {
   set hass(h) {
@@ -59,8 +59,8 @@ class DriveEnergyDocPanel extends HTMLElement {
         nr: `<td class="n nr"><span class="pulse"></span></td>`,
         date: `<td><span>${this._d(lv.ts_start)}</span><span class="tm">${this._tm(lv.ts_start)}</span></td>`,
         km: `<td class="n">${lv.odometer != null ? this._fmt(this._dk(v, lv.odometer), 0) : "–"}</td>`,
-        price: `<td class="n">${lv.unit_price != null ? this._fmt(lv.unit_price, 3) : ""}</td>`,
-        total: `<td class="n">${lv.total != null ? this._fmt(lv.total) + this._u(this._sym) : ""}</td>`,
+        price: `<td class="n" data-punit="${this._esc(this._priceLabel("kWh"))}">${lv.unit_price == null ? "" : this._fmt(this._priceValue(lv.unit_price, "kWh"), this._priceDigits("kWh"))}${v.phev && lv.unit_price != null ? `<span class="rate-unit"> ${this._esc(this._priceLabel("kWh"))}</span>` : ""}</td>`,
+        total: `<td class="n">${lv.total != null ? this._moneyCell(lv.total) : ""}</td>`,
         station: `<td><div>${this._esc(this.T("Lädt gerade"))}</div>${lv.kw ? `<div class="src">${this._fmt(lv.kw, 1)} kW</div>` : lv.paused ? `<div class="src">${this._esc(this.T("pausiert"))}</div>` : ""}</td>`,
         qty: `<td class="n">${q != null ? this._fmt(q) + (kwu === u ? this._u(u) : " " + kwu) : "–"}<div class="src">${lv.level_from != null ? Math.round(lv.level_from) + "→" + Math.round(lv.level_to) + " % " : lv.level_to != null ? Math.round(lv.level_to) + " % " : ""}${lv.wb_kwh != null ? "" : this._esc(this.T("berechnet")) + " "}${lv.charge_type ? `<span class="ct ${lv.charge_type}">${lv.charge_type.toUpperCase()}</span>` : ""}</div></td>`,
         ctype: `<td class="ctr">${lv.charge_type ? `<span class="ct ${lv.charge_type}">${lv.charge_type.toUpperCase()}</span>` : ""}</td>`,
@@ -162,6 +162,47 @@ class DriveEnergyDocPanel extends HTMLElement {
   _dk(v, km) { return km == null ? km : (this._US(v).dist === "mi" ? km / 1.609344 : km); }   // km -> Anzeige
   _vl(v, q, unit) { return q == null || unit !== "l" || this._US(v).vol !== "gal" ? q : q / 3.785411784; }   // Liter -> Gallonen (USA)
   _pp(v, p, unit) { return p == null || unit !== "l" || this._US(v).vol !== "gal" ? p : p * 3.785411784; }   // Preis je Liter -> je Gallone
+  _inPence(unit) { return this._home === "GBP" && unit === "kWh"; }
+  _priceValue(price, unit) { return price == null || !this._inPence(unit) ? price : price * 100; }
+  _priceDigits(unit) { return this._inPence(unit) ? 2 : 3; }
+  _editPriceLabel(unit) { return unit === "kWh" ? `${this._sym}/kWh` : this._sym; }
+  _priceLabel(displayUnit, internalUnit = displayUnit) {
+    if (this._inPence(internalUnit)) return "p/kWh";
+    return displayUnit ? `${this._sym}/${displayUnit}` : this._sym;
+  }
+  _priceHeading(v, displayUnit) {
+    const primary = this._priceLabel(displayUnit, v?.unit ?? displayUnit);
+    return v?.phev ? `${this._priceLabel("kWh")} · ${primary}` : primary;
+  }
+  _entryUnit(v, e) {
+    if (e.kind === "extra") return null;
+    return v.energy === "electric" || (v.phev && e.energy === "electric") ? "kWh" : v.unit;
+  }
+  _rateInfo(v, e) {
+    const unit = this._entryUnit(v, e);
+    const displayUnit = unit ? this._ql(v, unit) : e.unit;
+    const price = this._pp(v, e.unit_price, unit);
+    return {
+      value: this._priceValue(price, unit),
+      digits: this._priceDigits(unit),
+      label: price == null ? "" : this._priceLabel(displayUnit, unit),
+    };
+  }
+  _rateText(rate, inline = false) {
+    if (rate.value == null) return "";
+    return `${this._fmt(rate.value, rate.digits)}${inline && rate.label ? ` ${this._esc(rate.label)}` : ""}`;
+  }
+  _money(n) {
+    if (n == null) return "–";
+    if (this._home !== "GBP") return `${this._fmt(n)} ${this._sym}`;
+    const locale = this._locale || "en-GB";
+    if (this._moneyLocale !== locale) {
+      this._moneyFormat = new Intl.NumberFormat(locale, { style: "currency", currency: "GBP", currencyDisplay: "narrowSymbol" });
+      this._moneyLocale = locale;
+    }
+    return this._moneyFormat.format(n);
+  }
+  _moneyCell(n) { return this._home === "GBP" ? this._money(n) : `${this._fmt(n)}${this._u(this._sym)}`; }
   _cn(v, c, unit) {   // l/100 km -> mpg, kWh/100 km -> kWh/100 mi
     const U = this._US(v);
     if (c == null || U.dist !== "mi") return c;
@@ -279,7 +320,7 @@ class DriveEnergyDocPanel extends HTMLElement {
       if (!(this._data || []).length || this._err) this._load();   // noch keine Fahrzeuge (z. B. nach einem Neustart): ganz laden
       else if (this._data.some(x => x.summary && (x.summary.live || (x.summary.status && x.summary.status !== "idle")))) this._liveOnly();
     }, 60000);
-    if (this._hass && (!(this._data || []).length || this._err)) this._load();   // wieder eingehängt (HA hängt das Panel z. B. beim Neustart um): ohne Fahrzeuge sofort neu laden
+    if (this._hass) this._load();   // Tarif und Fahrzeugdaten beim erneuten Öffnen aktualisieren
     this._subscribe();   // beim Wiederöffnen der Seite
   }
   disconnectedCallback() {
@@ -390,8 +431,8 @@ class DriveEnergyDocPanel extends HTMLElement {
     const groups = new Map(), sum = blank();
     ents.forEach(e => { const [k, label] = key(e.ts); if (!groups.has(k)) groups.set(k, { label, ...blank() }); add(groups.get(k), e); add(sum, e); });
     const strom = el || phev;
-    const head = [this.T("Zeitraum"), this.T("Einträge"), this._dl(v), ...units.map(u => `${this.T("Menge")} ${this._ql(v, u)}`), ...units.map(u => this._cl(v, u)), ...units.map(u => `${this._sym}/${this._ql(v, u)}`), this.T("Betrag"), ...(strom ? [this.T("Solaranteil"), this.T("Ladeverlust")] : [])];
-    const row = (g, lab, tag) => `<tr><${tag}>${this._esc(lab)}</${tag}><${tag} class="n">${g.n}</${tag}><${tag} class="n">${g.km ? this._fmt(this._dk(v, g.km), 0) : "–"}</${tag}>${units.map(u => `<${tag} class="n">${g.q[u] ? this._fmt(this._vl(v, g.q[u], u)) : "–"}</${tag}>`).join("")}${units.map(u => `<${tag} class="n">${g.ck[u] ? this._fmt(this._cn(v, g.cq[u] / g.ck[u] * 100, u)) : "–"}</${tag}>`).join("")}${units.map(u => `<${tag} class="n">${g.qp[u] ? this._fmt(this._pp(v, g.tp[u] / g.qp[u], u), 3) : "–"}</${tag}>`).join("")}<${tag} class="n">${this._fmt(g.total)} ${this._sym}</${tag}>${strom ? `<${tag} class="ctr">${g.solQ ? Math.round(g.solW / g.solQ) + " %" : "–"}</${tag}><${tag} class="n">${g.wbEst ? Math.round((g.wb / g.wbEst - 1) * 100) + " %" : "–"}</${tag}>` : ""}</tr>`;
+    const head = [this.T("Zeitraum"), this.T("Einträge"), this._dl(v), ...units.map(u => `${this.T("Menge")} ${this._ql(v, u)}`), ...units.map(u => this._cl(v, u)), ...units.map(u => this._priceLabel(this._ql(v, u), u)), this.T("Betrag"), ...(strom ? [this.T("Solaranteil"), this.T("Ladeverlust")] : [])];
+    const row = (g, lab, tag) => `<tr><${tag}>${this._esc(lab)}</${tag}><${tag} class="n">${g.n}</${tag}><${tag} class="n">${g.km ? this._fmt(this._dk(v, g.km), 0) : "–"}</${tag}>${units.map(u => `<${tag} class="n">${g.q[u] ? this._fmt(this._vl(v, g.q[u], u)) : "–"}</${tag}>`).join("")}${units.map(u => `<${tag} class="n">${g.ck[u] ? this._fmt(this._cn(v, g.cq[u] / g.ck[u] * 100, u)) : "–"}</${tag}>`).join("")}${units.map(u => { const p = g.qp[u] ? g.tp[u] / g.qp[u] : null; return `<${tag} class="n">${p == null ? "–" : this._fmt(this._priceValue(this._pp(v, p, u), u), this._priceDigits(u))}</${tag}>`; }).join("")}<${tag} class="n">${this._money(g.total)}</${tag}>${strom ? `<${tag} class="ctr">${g.solQ ? Math.round(g.solW / g.solQ) + " %" : "–"}</${tag}><${tag} class="n">${g.wbEst ? Math.round((g.wb / g.wbEst - 1) * 100) + " %" : "–"}</${tag}>` : ""}</tr>`;
     const body = [...groups.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([, g]) => row(g, g.label, "td")).join("");
     return `<div class="wrap"><table class="agg"><thead><tr>${head.map((h, i) => `<th class="${i === 0 ? "" : strom && i === head.length - 2 ? "ctr" : "n"}">${this._esc(h)}</th>`).join("")}</tr></thead><tbody>${body || `<tr><td colspan="${head.length}">–</td></tr>`}</tbody><tfoot>${row(sum, this.T("Summe"), "td")}</tfoot></table></div>`;
   }
@@ -682,14 +723,25 @@ class DriveEnergyDocPanel extends HTMLElement {
     const src = `/api/drive_energy_doc/plate.svg?cc=${encodeURIComponent(v.plate_country || "DE")}&t=${encodeURIComponent(v.plate)}`;
     return `<img class="plateimg${small ? " tabplate" : ""}" src="${src}" alt="${this._esc(v.plate)}" title="${this._esc(v.plate)}">`;
   }
-  _warnText(w, col) {
+  _warnText(w, col, unit = "") {
     if (w.k === "missing") return this.T("Angabe fehlt");
     const f = (x, d = 2) => this._fmt(x, d);
     let d = "";
-    if (w.k === "calc") d = `${f(w.q)} × ${f(w.p, 3)} = ${f(w.calc)} ≠ ${f(w.t)} ${this._sym}`;
+    if (w.k === "calc") {
+      const quantity = this._vl(this._rv, w.q, unit);
+      const price = this._pp(this._rv, w.p, unit);
+      const label = unit ? " " + this._sym + "/" + this._ql(this._rv, unit) : "";
+      d = `${f(quantity)} × ${f(price, 3)}${label} = ${f(w.calc)} ${this._sym} ≠ ${f(w.t)} ${this._sym}`;
+    }
     else if (w.k === "combined") d = `${f(this._cn(this._rv, w.v, "kWh"), 1)} ${this._cl(this._rv, "kWh")} (> ${f(this._cn(this._rv, w.hi, "kWh"), 0)})`;
     else if (w.k === "dup") d = `= ${this.T("Nr.")} ${(this._nums && this._nums[w.other]) || "?"}`;
-    else if (w.k === "range") d = `${f(w.v, col === "price" ? 3 : 2)} (${f(w.lo)} – ${f(w.hi)})`;
+    else if (w.k === "range") {
+      const format = col === "price"
+        ? value => f(this._priceValue(this._pp(this._rv, value, unit), unit), this._priceDigits(unit))
+        : value => f(value);
+      const label = col === "price" && unit ? " " + this._priceLabel(this._ql(this._rv, unit), unit) : "";
+      d = `${format(w.v)} (${format(w.lo)} – ${format(w.hi)})${label}`;
+    }
     else if (w.k === "cap") d = `${f(w.v)} > ${f(w.cap, 0)}`;
     else if (w.k === "back") d = `< ${f(w.prev, 0)} km`;
     else if (w.k === "jump") d = `+${f(w.d, 0)} km`;
@@ -701,7 +753,8 @@ class DriveEnergyDocPanel extends HTMLElement {
     // Ein Klick öffnet die Erklärung mit „Quittieren“.
     const w = e.warn && e.warn[col];
     if (!w) return "";
-    const txt = this._esc(this._warnText(w, col)), at = `data-wid="${e.id}" data-wcol="${col}" role="button" tabindex="0"`;
+    const unit = this._entryUnit(v, e);
+    const txt = this._esc(this._warnText(w, col, unit)), at = `data-wid="${e.id}" data-wcol="${col}" role="button" tabindex="0"`;
     if (w.k === "missing") return ` <span class="wq" ${at} title="${txt}" aria-label="${txt}">${this._ico("help")}</span>`;
     return ` <span class="wtri" ${at} title="${txt}" aria-label="${txt}">${this._ico("warn")}</span>`;
   }
@@ -712,7 +765,7 @@ class DriveEnergyDocPanel extends HTMLElement {
     const dlg = document.createElement("div");
     dlg.className = "dlg";
     dlg.style.zIndex = 110;
-    dlg.innerHTML = `<div class="card"><div class="dh">${this._ico(w.k === "missing" ? "help" : "warn")} ${this._esc(this._warnText(w, col))}</div><div class="df"><button data-d="x">${this.T("Abbrechen")}</button><button data-d="ok" class="pri">${this.T("Quittieren")}</button></div></div>`;
+    dlg.innerHTML = `<div class="card"><div class="dh">${this._ico(w.k === "missing" ? "help" : "warn")} ${this._esc(this._warnText(w, col, this._entryUnit(v, e)))}</div><div class="df"><button data-d="x">${this.T("Abbrechen")}</button><button data-d="ok" class="pri">${this.T("Quittieren")}</button></div></div>`;
     this.shadowRoot.appendChild(dlg);
     dlg.onclick = async ev => {
       ev.stopPropagation();
@@ -961,7 +1014,7 @@ class DriveEnergyDocPanel extends HTMLElement {
         td[data-c=qty]{grid-area:qty}td[data-c=price]{grid-area:price}td[data-c=km]{grid-area:km}td[data-c=cons]{grid-area:cons}
         td[data-c=qty],td[data-c=price],td[data-c=km],td[data-c=cons]{font-size:12px;color:var(--secondary-text-color)}
         .u{display:inline}
-        td[data-c=price]::after{content:" ${this._sym}"}td[data-c=km]::after{content:" ${this._dl(v)}"}td[data-c=cons]::after{content:" ${this._US(v).dist === "mi" ? "" : "/100 km"}"}
+        td[data-c=price]::after{content:" " attr(data-punit)}.rate-unit{display:none}td[data-c=km]::after{content:" ${this._dl(v)}"}td[data-c=cons]::after{content:" ${this._US(v).dist === "mi" ? "" : "/100 km"}"}
         td[data-c=receipt]{grid-area:receipt;padding-top:4px}td[data-c=note]{grid-area:note;padding-top:4px;font-size:12px}
         td[data-c=act]{grid-area:act;justify-self:end;padding-top:4px;white-space:nowrap}
         td[data-c=act] button{padding:3px 7px}
@@ -1013,14 +1066,15 @@ class DriveEnergyDocPanel extends HTMLElement {
     const fltSel = FLT.length < 2 ? "" : `<select id="flt" class="flt" title="${this.T("Filter")}" aria-label="${this.T("Filter")}">${FLT.map(([k, l]) => `<option value="${k}"${k === flt ? " selected" : ""}>${this._esc(l)}${k === "all" ? "" : " (" + (cnt[k] || 0) + ")"}</option>`).join("")}</select>`;
     this._shownIds = flt === "all" ? null : new Set(shown.map(e => e.id)); this._fltLabel = (FLT.find(x => x[0] === flt) || [])[1] || "";   // der Ausdruck übernimmt den Filter
     const rows = shown.map(e => {
+      const rate = this._rateInfo(v, e), inlineRate = e.kind === "extra" || v.phev;
       const cell = {
         nr: `<td class="n nr">${nums[e.id] || ""}</td>`,
         date: `<td data-nr="${nums[e.id] ? "#" + nums[e.id] : ""}"><span>${this._d(e.ts)}</span><span class="tm">${this._tm(e.ts)}</span></td>`,
         km: `<td class="n${e.odometer_source === "bekannt" ? " est" : ""}"${e.odometer_source === "bekannt" ? ` title="${this._esc(this.T("Kilometerstand"))} (≈)"` : ""}>${e.odometer != null ? this._fmt(this._dk(v, e.odometer), 0) : "–"}${this._warn(e, "km", v)}</td>`,
         station: `<td><div>${this._esc(e.station || "")}</div><div class="src">${this._esc(e.address || "")}</div><div class="src gps">${this._gps(e)}</div></td>`,
         qty: `<td class="n">${e.quantity != null ? this._fmt(e.kind === "extra" ? e.quantity : this._vl(v, e.quantity, v.phev && e.energy === "electric" ? "kWh" : v.unit)) + ((x => x === u ? this._u(u) : " " + x)(e.kind === "extra" ? this._esc(e.unit || "") : (v.phev && e.energy === "electric" ? "kWh" : u))) : "–"}<div class="src">${e.fuel && e.kind !== "extra" ? this._esc(FUEL_GRADES[e.fuel] || "") + " " : ""}${e.level_from != null && e.level_to != null ? Math.round(e.level_from) + "→" + Math.round(e.level_to) + this._u("%") : (e.increase != null ? "+" + Math.round(e.increase) + this._u("%") : "")} ${e.quantity_source === "wallbox" ? "" : `<span${e.est_factor ? ` title="×${this._fmt(e.est_factor, 2)}"` : ""}>${this._esc(this.T(e.quantity_source || ""))}</span>`}${e.charge_type ? ` <span class="ct ${e.charge_type}" title="${this._esc(this.T("Ladeart") + " " + e.charge_type.toUpperCase() + " · " + this.T({ sensor: "Sensor des Autos", beleg: "beleg", manuell: "manuell", leistung: "Spitzenleistung", mittel: "mittlere Leistung", wallbox: "Wallbox" }[e.charge_src] || "") + (e.charge_kw ? " · " + this._fmt(e.charge_kw, 1) + this._u("kW") : ""))}">${e.charge_type.toUpperCase()}</span>` : ""}</div></td>`,
-        price: `<td class="n">${this._fmt(e.kind === "extra" ? e.unit_price : this._pp(v, e.unit_price, v.phev && e.energy === "electric" ? "kWh" : v.unit), 3)}${this._warn(e, "price", v)}<div class="src">${this._esc(this.T(e.price_source || ""))}</div></td>`,
-        total: `<td class="n">${this._fmt(e.total)}${this._u(this._sym)}${this._warn(e, "total", v)}</td>`,
+        price: `<td class="n"${rate.label ? ` data-punit="${this._esc(rate.label)}"` : ""}>${this._rateText(rate)}${rate.label && inlineRate ? `<span class="rate-unit"> ${this._esc(rate.label)}</span>` : ""}${this._warn(e, "price", v)}<div class="src">${this._esc(this.T(e.price_source || ""))}</div></td>`,
+        total: `<td class="n">${this._moneyCell(e.total)}${this._warn(e, "total", v)}</td>`,
         cons: `<td class="n">${e.consumption != null ? this._fmt(this._cn(v, e.consumption, e.energy === "electric" || v.energy === "electric" ? "kWh" : v.unit)) + (v.phev ? `<div class="src">${this._cl(v, e.energy === "electric" ? "kWh" : v.unit)}</div>` : "") : "–"}${this._warn(e, "cons", v)}</td>`,
         receipt: (() => { const ph = e.photo_urls || [], im = (p, k) => `<img class="${k}" src="${p}" data-p="${p}" data-entry="${e.id}" data-name="${this._esc((e.photos || [])[ph.indexOf(p)] || "")}"${ph.length > 1 && k === "thumb" ? ` data-multi="${e.id}"` : ""} alt="${ph.indexOf(p) === 0 && e.receipt ? this.T("Beleg") : this.T("Zusatzfoto")}">`; return `<td>${ph.length ? im(ph[0], "thumb") : ""}${e.receipt || e.quantity_source === "wallbox" ? "" : `<span class="no" title="${this.T("Beleg fehlt")}">${this._ico("warn")}</span>`}</td>`; })(),
         start: `<td>${e.ts_start && e.kind !== "extra" ? this._dt(e.ts_start, e.ts) : ""}</td>`,
@@ -1042,16 +1096,21 @@ class DriveEnergyDocPanel extends HTMLElement {
     const lv = s.live && (flt === "all" || flt === "electric" || flt === "both" || flt === "home") ? s.live : null;   // laufende Ladung: türkise Zeile ganz oben
     const liveRow = lv ? this._liveRowHtml(lv, v, u, order) : "";
     this._liveCtx = { u, order, flt };
+    const currentRate = v.current_electric_price;
+    const tariffText = Number.isFinite(currentRate)
+      ? `${this._fmt(this._priceValue(currentRate, "kWh"), this._priceDigits("kWh"))} ${this._priceLabel("kWh")}`
+      : "–";
     this.shadowRoot.innerHTML = `<style>${css}</style>
       <div class="head${d.length > 1 ? " pick" : ""}"${d.length > 1 ? ` role="button" tabindex="0"` : ""}><div class="ttl"><img class="logo" src="/drive_energy_doc_static/icon.png?v=${VERSION}" alt=""><div><div class="app">Drive Energy Doc</div><h1>${this._esc(this._title(v))}${d.length > 1 ? ` <span class="chev">▾</span>` : ""}</h1></div>${v.plate ? this._plate(v) : ""}</div>${pic ? `<img class="car" src="${this._esc(pic)}" alt="${this._esc(v.name)}">` : ""}</div>
       <div class="sum">
         <div><b>${this._fmt(this._cn(v, s.avg_consumption, v.unit))}</b><span>${this._cl(v, v.unit)} (${this.T("Ø letzte 5")})</span></div>
         ${v.phev ? `<div><b>${this._fmt(this._cn(v, s.avg_consumption_electric, "kWh"))}</b><span>${this._cl(v, "kWh")} (${this.T("Ø letzte 5")})</span></div>` : ""}
-        <div><b>${this._fmt(s.cost_12m)} ${this._sym}</b><span>${this.T("Kosten 12 Monate")}</span></div>
+        ${Object.prototype.hasOwnProperty.call(v, "current_electric_price") ? `<div><b>${tariffText}</b><span>${this.T("Aktueller Strompreis")}</span></div>` : ""}
+        <div><b>${this._money(s.cost_12m)}</b><span>${this.T("Kosten 12 Monate")}</span></div>
         <button class="shoot" data-act="shoot" title="${this.T("Beleg fotografieren oder hochladen")}" aria-label="${this.T("Beleg fotografieren")}">${this._ico("camera")}<span>${this.T("Beleg / km Stand fotografieren")}</span></button>
       </div>
       <div class="bar"><button data-act="csv" title="${this.T("CSV-Export")}" aria-label="${this.T("CSV-Export")}">${this._ico("csv")}</button><button data-act="print" title="${this.T("Drucken / PDF")}" aria-label="${this.T("Drucken")}">${this._ico("print")}</button><button data-act="ori" title="${this._ori === "portrait" ? this.T("Hochformat") : this.T("Querformat")} (${this.T("zum Wechseln klicken")})" aria-label="${this.T("Seitenformat")}">${this._ico(this._ori)}</button><button data-act="rcp" title="${this.T("Belege im Druck")}: ${this._rcp ? this.T("mit") : this.T("ohne")} (${this.T("zum Wechseln klicken")})" aria-label="${this.T("Belege im Druck")}" aria-pressed="${this._rcp}">${this._ico(this._rcp ? "photo" : "photoOff")}</button><button data-act="clr" title="${this.T("Zeilenfarben")}: ${this._clr ? this.T("an") : this.T("aus")} (${this.T("zum Wechseln klicken")})" aria-label="${this.T("Zeilenfarben")}" aria-pressed="${this._clr}">${this._ico(this._clr ? "palette" : "paletteOff")}</button><button data-act="cols" title="${this.T("Spalten")}" aria-label="${this.T("Spalten")}">${this._ico("cols")}</button>${v.units && v.units.sys !== "metric" ? `<button data-act="si" class="unitbtn" title="${this.T("Einheiten: national oder SI (zum Wechseln klicken)")}" aria-label="${this.T("Einheiten: national oder SI (zum Wechseln klicken)")}" aria-pressed="${!!this._si}">${this._si ? "SI" : v.units.sys === "uk" ? "UK" : "US"}</button>` : ""}<button data-act="add" title="${this.T("Eintrag von Hand hinzufügen")}" aria-label="${this.T("Eintrag von Hand")}">${this._ico("plus")}</button>${aggSel}${fltSel}${(() => { const c = (s.correction || {}); return ["electric", "fuel"].filter(k => c[k] && c[k].all && c[k].all.factor).map(k => { const row = c[k], tip = ["all", "ac", "dc"].filter(g => row[g]).map(g => (g === "all" ? "" : g.toUpperCase() + " ") + (row[g].factor ? "×" + this._fmt(row[g].factor, 2) : "–") + " (" + row[g].n + " " + this.T("Einträge") + ")").join(" · "); return `<span class="stat" title="${this._esc(tip)}"><b>×${this._fmt(row.all.factor, 2)}</b><span>${this.T("Korrektur")} ${this.T(k === "electric" ? "Strom" : "Kraftstoff")}</span></span>`; }).join(""); })()}<span class="stat"><b>${s.count}</b><span>${this.T("Einträge")}</span></span><span class="stat"><b>${this.T(s.status === "refuelling" && (v.energy === "electric" || s.live) ? "Lädt gerade" : { idle: "Bereit", candidate: "Anstieg erkannt", refuelling: "Tankt" }[s.status])}</b><span>${this.T("Status")}</span></span><input type="file" id="cam" accept="image/*" capture="environment" hidden><input type="file" id="pic" accept="image/*" multiple hidden></div>
-      ${aggHtml || `<div class="wrap"><table class="${fixed ? "fx" : ""}" ${fixed ? `style="width:${sumW}px"` : ""}><colgroup>${order.map(c => `<col data-c="${c}" ${cw[c] || (fixed && DEFW[c]) ? `style="width:${cw[c] || DEFW[c]}px"` : ""}>`).join("")}</colgroup><thead><tr>${order.map(c => { const sym = (ic, txt, un) => `${this._ico(ic)}${un ? `<span class="hu">/${this._esc(un)}</span>` : ""}<span class="sr">${this._esc(txt)}</span>`; const H = { nr: ["#", "n"], date: [sym("cal", this.T("Datum")), ""], km: [this._esc(this._dl(v)), "n"], station: [v.phev ? `${this._ico("pump")}${this._ico("pumpEl")}<span class="sr">${this._esc(this.T("Tankstelle"))}</span>` : sym(v.energy === "electric" ? "pumpEl" : "pump", this.T("Tankstelle")), ""], qty: [this._esc(v.energy === "electric" ? "kWh" : `${this.T(u === "gal" ? "Gallonen" : "Liter")}/${this.T(u)}`), "n"], price: [`${this._sym}/${u}`, "n"], total: [`<span title="${this._esc(this.T("Betrag"))}">Σ</span>/${this._esc(this._sym)}`, "n"], cons: [this._esc(this._cl(v, v.unit)), "n"], sol: [sym("sun", this.T("Solaranteil"), "%"), "ctr"], start: [sym("clock", this.T("Laden von")), ""], end: [sym("clockEnd", this.T("Laden bis")), ""], lfrom: [sym("battLow", this.T("Ladestand von"), "%"), "n"], lto: [sym("battFull", this.T("Ladestand bis"), "%"), "n"], ctype: [sym("plug", this.T("Ladeart")), "ctr"], kcar: [sym("car", this.T("Akku") + " kWh", "kWh"), "n"], kwb: [sym("wbox", "Wallbox kWh", "kWh"), "n"], pavg: [sym("pwr", this.T("Ø Ladeleistung"), "kW"), "n"], ppk: [sym("pwrPk", this.T("Spitzenleistung"), "kW"), "n"], loss: [sym("loss", this.T("Ladeverlust"), "%"), "n"], receipt: [sym("bon", this.T("Beleg")), ""], note: [sym("note", this.T("Notiz")), ""], act: ["", ""] }[c]; return `<th data-c="${c}" class="${H[1]}${c === "act" ? "" : " sortable"}" ${sk && sk.c === c ? `aria-sort="${sk.dir > 0 ? "ascending" : "descending"}"` : ""} ${c === "act" ? "" : `draggable="true" title="${this._esc(this._colName(c, u))} · ${this.T("Auf eine andere Überschrift ziehen: Reihenfolge ändern")}"`}>${H[0]}${sk && sk.c === c ? `<span class="si">${sk.dir > 0 ? "▲" : "▼"}</span>` : ""}<span class="rs" data-c="${c}" title="${this.T("Ziehen: Spaltenbreite ändern · Doppelklick: Breiten und Reihenfolge zurücksetzen")}"></span></th>`; }).join("")}</tr></thead><tbody>${liveRow}${rows}</tbody></table></div>`}
+      ${aggHtml || `<div class="wrap"><table class="${fixed ? "fx" : ""}" ${fixed ? `style="width:${sumW}px"` : ""}><colgroup>${order.map(c => `<col data-c="${c}" ${cw[c] || (fixed && DEFW[c]) ? `style="width:${cw[c] || DEFW[c]}px"` : ""}>`).join("")}</colgroup><thead><tr>${order.map(c => { const sym = (ic, txt, un) => `${this._ico(ic)}${un ? `<span class="hu">/${this._esc(un)}</span>` : ""}<span class="sr">${this._esc(txt)}</span>`; const H = { nr: ["#", "n"], date: [sym("cal", this.T("Datum")), ""], km: [this._esc(this._dl(v)), "n"], station: [v.phev ? `${this._ico("pump")}${this._ico("pumpEl")}<span class="sr">${this._esc(this.T("Tankstelle"))}</span>` : sym(v.energy === "electric" ? "pumpEl" : "pump", this.T("Tankstelle")), ""], qty: [this._esc(v.energy === "electric" ? "kWh" : `${this.T(u === "gal" ? "Gallonen" : "Liter")}/${this.T(u)}`), "n"], price: [this._priceHeading(v, u), "n"], total: [`<span title="${this._esc(this.T("Betrag"))}">Σ</span>/${this._esc(this._sym)}`, "n"], cons: [this._esc(this._cl(v, v.unit)), "n"], sol: [sym("sun", this.T("Solaranteil"), "%"), "ctr"], start: [sym("clock", this.T("Laden von")), ""], end: [sym("clockEnd", this.T("Laden bis")), ""], lfrom: [sym("battLow", this.T("Ladestand von"), "%"), "n"], lto: [sym("battFull", this.T("Ladestand bis"), "%"), "n"], ctype: [sym("plug", this.T("Ladeart")), "ctr"], kcar: [sym("car", this.T("Akku") + " kWh", "kWh"), "n"], kwb: [sym("wbox", "Wallbox kWh", "kWh"), "n"], pavg: [sym("pwr", this.T("Ø Ladeleistung"), "kW"), "n"], ppk: [sym("pwrPk", this.T("Spitzenleistung"), "kW"), "n"], loss: [sym("loss", this.T("Ladeverlust"), "%"), "n"], receipt: [sym("bon", this.T("Beleg")), ""], note: [sym("note", this.T("Notiz")), ""], act: ["", ""] }[c]; return `<th data-c="${c}" class="${H[1]}${c === "act" ? "" : " sortable"}" ${sk && sk.c === c ? `aria-sort="${sk.dir > 0 ? "ascending" : "descending"}"` : ""} ${c === "act" ? "" : `draggable="true" title="${this._esc(this._colName(c, u))} · ${this.T("Auf eine andere Überschrift ziehen: Reihenfolge ändern")}"`}>${H[0]}${sk && sk.c === c ? `<span class="si">${sk.dir > 0 ? "▲" : "▼"}</span>` : ""}<span class="rs" data-c="${c}" title="${this.T("Ziehen: Spaltenbreite ändern · Doppelklick: Breiten und Reihenfolge zurücksetzen")}"></span></th>`; }).join("")}</tr></thead><tbody>${liveRow}${rows}</tbody></table></div>`}
       <div class="ver">Drive Energy Doc ${VERSION}</div>`;
     this._menu();
     this._cur = v;
@@ -1192,7 +1251,7 @@ class DriveEnergyDocPanel extends HTMLElement {
   }
 
   _colName(c, u) {
-    return { nr: this.T("Nr."), date: this.T("Datum"), km: this._dl(this._rv), station: this.T("Tankstelle"), qty: this.T("Menge"), price: `${this._sym}/${u}`, total: this.T("Betrag"), cons: this._cl(this._rv, (this._rv || {}).unit || "l"), start: this.T("Laden von"), end: this.T("Laden bis"), lfrom: this.T("Ladestand von"), lto: this.T("Ladestand bis"), ctype: this.T("Ladeart") + " AC/DC", kcar: this.T("Akku") + " kWh", kwb: "Wallbox kWh", pavg: this.T("Ø Ladeleistung"), ppk: this.T("Spitzenleistung"), sol: this.T("Solaranteil"), loss: this.T("Ladeverlust"), receipt: this.T("Beleg"), note: this.T("Notiz") }[c] || c;
+    return { nr: this.T("Nr."), date: this.T("Datum"), km: this._dl(this._rv), station: this.T("Tankstelle"), qty: this.T("Menge"), price: this._priceHeading(this._rv, u), total: this.T("Betrag"), cons: this._cl(this._rv, (this._rv || {}).unit || "l"), start: this.T("Laden von"), end: this.T("Laden bis"), lfrom: this.T("Ladestand von"), lto: this.T("Ladestand bis"), ctype: this.T("Ladeart") + " AC/DC", kcar: this.T("Akku") + " kWh", kwb: "Wallbox kWh", pavg: this.T("Ø Ladeleistung"), ppk: this.T("Spitzenleistung"), sol: this.T("Solaranteil"), loss: this.T("Ladeverlust"), receipt: this.T("Beleg"), note: this.T("Notiz") }[c] || c;
   }
 
   _colIcon(c, v) {
@@ -1447,11 +1506,11 @@ class DriveEnergyDocPanel extends HTMLElement {
   _print(v, orient = this._ori) {
     // A4 quer oder hoch; im Druckdialog "Als PDF speichern" wählen. Alle Einträge, darunter die Belegfotos je Eintrag (max. 4).
     const u = this._ql(v, v.unit), e = this._esc.bind(this);
-    const qu = x => x.kind === "extra" ? null : (v.phev && x.energy === "electric") || v.energy === "electric" ? "kWh" : v.unit;   // Einheit der Menge (intern)
+    const qu = x => this._entryUnit(v, x);
     const pn = {}; [...v.entries].filter(x => x.kind !== "extra").sort((p, q) => p.ts - q.ts).forEach((x, i) => { pn[x.id] = i + 1; });
     const ents = this._shownIds ? v.entries.filter(x => this._shownIds.has(x.id)) : v.entries;   // gesetzter Filter der Liste
-    const rows = [...ents].reverse().map(x => `<tr><td class="n">${pn[x.id] || ""}</td><td>${this._date(x.ts)}</td><td class="n">${x.odometer != null ? this._fmt(this._dk(v, x.odometer), 0) : ""}</td><td>${x.kind === "extra" ? "[" + e(x.item || this.T("Zubehör")) + "] " : ""}${e(x.station || "")}<br><small>${e(x.address || "")}</small><br><small>${this._gps(x, false)}</small></td><td class="n">${x.quantity != null ? this._fmt(qu(x) ? this._vl(v, x.quantity, qu(x)) : x.quantity) + " " + (x.kind === "extra" ? e(x.unit || "") : (v.phev && x.energy === "electric" ? "kWh" : u)) : ""}</td><td class="n">${this._fmt(qu(x) ? this._pp(v, x.unit_price, qu(x)) : x.unit_price, 3)}</td><td class="n">${this._fmt(x.total)} ${this._sym}</td><td class="n">${x.consumption != null ? this._fmt(this._cn(v, x.consumption, qu(x) || v.unit)) : ""}</td><td>${e(x.note || "")}</td></tr>`).join("");
-    const photos = ents.filter(x => (x.photo_urls || []).length).map(x => `<div class="g"><div class="c">${this._date(x.ts)} · ${e(x.station || "")} · ${this._fmt(x.total)} ${this._sym}</div>${x.photo_urls.slice(0, 4).map(p => `<img src="${new URL(p, location.origin).href}">`).join("")}</div>`).join("");
+    const rows = [...ents].reverse().map(x => { const rate = this._rateInfo(v, x); return `<tr><td class="n">${pn[x.id] || ""}</td><td>${this._date(x.ts)}</td><td class="n">${x.odometer != null ? this._fmt(this._dk(v, x.odometer), 0) : ""}</td><td>${x.kind === "extra" ? "[" + e(x.item || this.T("Zubehör")) + "] " : ""}${e(x.station || "")}<br><small>${e(x.address || "")}</small><br><small>${this._gps(x, false)}</small></td><td class="n">${x.quantity != null ? this._fmt(qu(x) ? this._vl(v, x.quantity, qu(x)) : x.quantity) + " " + (x.kind === "extra" ? e(x.unit || "") : (v.phev && x.energy === "electric" ? "kWh" : u)) : ""}</td><td class="n">${this._rateText(rate, x.kind === "extra" || v.phev)}</td><td class="n">${this._money(x.total)}</td><td class="n">${x.consumption != null ? this._fmt(this._cn(v, x.consumption, qu(x) || v.unit)) : ""}</td><td>${e(x.note || "")}</td></tr>`; }).join("");
+    const photos = ents.filter(x => (x.photo_urls || []).length).map(x => `<div class="g"><div class="c">${this._date(x.ts)} · ${e(x.station || "")} · ${this._money(x.total)}</div>${x.photo_urls.slice(0, 4).map(p => `<img src="${new URL(p, location.origin).href}">`).join("")}</div>`).join("");
     const abs = u => new URL(u, location.origin).href;   // im Druck-Frame brauchen Bilder absolute Adressen
     const logo = abs("/drive_energy_doc_static/icon.png");   // Logo Drive Energy Doc
     const carImg = this._pic(v) ? abs(this._pic(v)) : "";   // Bild des Autos wie im Kopf des Panels
@@ -1464,8 +1523,8 @@ class DriveEnergyDocPanel extends HTMLElement {
       .g{break-inside:avoid;margin-top:10px}.c{font-weight:bold;margin-bottom:3px}.g img{max-height:75mm;max-width:90mm;margin-right:6px;border:1px solid #ccc}
       h2{margin:14px 0 0;font-size:13px;break-before:page}
       .hd{display:flex;align-items:center;gap:12px;margin-bottom:6px}.hd .logo{height:15mm;width:15mm;flex:none}.hd .tt{flex:1}.hd .plate{height:11mm;width:auto;flex:none}.hd .car{height:16mm;max-width:45mm;object-fit:contain;flex:none}.hd .sub{color:#555;font-size:11px}</style>
-      <div class="hd"><img class="logo" src="${logo}" alt="Drive Energy Doc"><div class="tt"><h1>Drive Energy Doc</h1><div class="sub">${e(v.name)}${v.plate ? " · " + e(v.plate) : ""}${this._shownIds ? " · " + this.T("Filter") + ": " + e(this._fltLabel) : ""}</div></div>${carImg ? `<img class="car" src="${e(carImg)}" alt="">` : ""}${plateImg ? `<img class="plate" src="${plateImg}" alt="${e(v.plate)}">` : ""}</div><div>${v.entries.length} ${this.T("Einträge")} · ${this._fmt(qty)} ${u} · ${this._fmt(total)} ${this._sym} · ${this.T("erstellt")} ${new Date().toLocaleDateString(this._locale || "de-DE")}</div>
-      <table><thead><tr><th class="n">${this.T("Nr.")}</th><th>${this.T("Datum")}</th><th class="n">${this._dl(v)}</th><th>${this.T("Tankstelle")}</th><th class="n">${this.T("Menge")}</th><th class="n">${this._sym}/${u}</th><th class="n">${this.T("Betrag")}</th><th class="n">${this._cl(v, v.unit)}</th><th>${this.T("Notiz")}</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="hd"><img class="logo" src="${logo}" alt="Drive Energy Doc"><div class="tt"><h1>Drive Energy Doc</h1><div class="sub">${e(v.name)}${v.plate ? " · " + e(v.plate) : ""}${this._shownIds ? " · " + this.T("Filter") + ": " + e(this._fltLabel) : ""}</div></div>${carImg ? `<img class="car" src="${e(carImg)}" alt="">` : ""}${plateImg ? `<img class="plate" src="${plateImg}" alt="${e(v.plate)}">` : ""}</div><div>${v.entries.length} ${this.T("Einträge")} · ${this._fmt(qty)} ${u} · ${this._money(total)} · ${this.T("erstellt")} ${new Date().toLocaleDateString(this._locale || "de-DE")}</div>
+      <table><thead><tr><th class="n">${this.T("Nr.")}</th><th>${this.T("Datum")}</th><th class="n">${this._dl(v)}</th><th>${this.T("Tankstelle")}</th><th class="n">${this.T("Menge")}</th><th class="n">${this._priceHeading(v, u)}</th><th class="n">${this.T("Betrag")}</th><th class="n">${this._cl(v, v.unit)}</th><th>${this.T("Notiz")}</th></tr></thead><tbody>${rows}</tbody></table>
       ${photos && this._rcp ? `<h2>${this.T("Belege")}</h2>${photos}` : ""}`;
     if (this._printOnlyHtml) return html;  // Testhilfe
     const f = document.createElement("iframe");
@@ -1512,7 +1571,7 @@ class DriveEnergyDocPanel extends HTMLElement {
       ${fld("f_unit", this.T("Einheit"), e ? e.unit : "", ` id="w_unit" title="${esc(this.T("Einheit (z. B. l, Stk), leer = keine"))}"${isExtra ? "" : ' style="display:none"'}`)}</div>
       <div class="g2">
         ${fld("f_q", this.T("Menge"), e ? (efuel ? this._r(this._vl(v, e.quantity, "l"), 2) : e.quantity) : "")}
-        ${curSel ? `<label class="fl"><span>${this.T("Preis")} ${this._sym}</span><div class="pr"><input id="f_p" type="text" inputmode="decimal" value="${esc(efuel ? this._r(this._pp(v, e.unit_price, "l"), 3) : e.unit_price)}" autocomplete="off" style="min-width:0"><select id="f_cur" title="${esc(this.T("Währung des Belegs"))}" aria-label="${esc(this.T("Währung des Belegs"))}">${e.orig.currency ? "" : '<option value="" selected>?</option>'}${[this._home, ...["EUR", ...CURRENCIES].filter(c => c !== this._home)].map(c => `<option value="${c}"${c === e.orig.currency ? " selected" : ""}>${c}</option>`).join("")}</select></div></label>` : fld("f_p", this.T("Preis") + " " + this._sym, e ? (efuel ? this._r(this._pp(v, e.unit_price, "l"), 3) : e.unit_price) : "")}
+        ${curSel ? `<label class="fl"><span id="f_plabel">${this.T("Preis")} ${this._editPriceLabel((v.energy === "electric" || e && e.energy === "electric") ? "kWh" : "")}</span><div class="pr"><input id="f_p" type="text" inputmode="decimal" value="${esc(efuel ? this._r(this._pp(v, e.unit_price, "l"), 3) : e.unit_price)}" autocomplete="off" style="min-width:0"><select id="f_cur" title="${esc(this.T("Währung des Belegs"))}" aria-label="${esc(this.T("Währung des Belegs"))}">${e.orig.currency ? "" : '<option value="" selected>?</option>'}${[this._home, ...["EUR", ...CURRENCIES].filter(c => c !== this._home)].map(c => `<option value="${c}"${c === e.orig.currency ? " selected" : ""}>${c}</option>`).join("")}</select></div></label>` : `<label class="fl"><span id="f_plabel">${this.T("Preis")} ${this._editPriceLabel((v.energy === "electric" || e && e.energy === "electric") ? "kWh" : "")}</span><input id="f_p" type="text" inputmode="decimal" value="${esc(e ? (efuel ? this._r(this._pp(v, e.unit_price, "l"), 3) : e.unit_price) : "")}" autocomplete="off"></label>`}
         ${fld("f_t", this.T("Betrag") + " " + this._sym, e ? e.total : "")}
         ${fld("f_km", this.T("Kilometerstand") + (this._US(v).dist === "mi" ? " (mi)" : ""), e ? (e.odometer != null ? Math.round(this._dk(v, e.odometer)) : e.odometer) : "")}
       </div>
@@ -1598,6 +1657,7 @@ class DriveEnergyDocPanel extends HTMLElement {
       ["w_item", "w_unit"].forEach(id => { dlg.querySelector("#" + id).style.display = x ? "" : "none"; });
       dlg.querySelector("#w_grade").style.display = x || isEl(k) ? "none" : "";
       dlg.querySelector("#w_ctype").style.display = !x && isEl(k) ? "" : "none";
+      const priceLabel = dlg.querySelector("#f_plabel"); if (priceLabel) priceLabel.textContent = this.T("Preis") + " " + this._editPriceLabel(isEl(k) ? "kWh" : "");
       if (PRESETS.some(m => m.k === k)) preset(k);
     };
     const save = async () => {

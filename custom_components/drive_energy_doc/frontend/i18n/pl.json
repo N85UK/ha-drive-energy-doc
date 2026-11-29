@@ -41,6 +41,7 @@
  "Zu {0} habe ich keinen Tankvorgang. Anderes Datum oder „nein“.": "Nie ma tankowania w dniu {0}. Inna data lub „nie”.",
  "Zu {0} habe ich keinen Tankvorgang. Anderes Datum oder „neu“.": "Nie ma tankowania w dniu {0}. Inna data lub „nowe”.",
  "Kein Tankvorgang zum Zuordnen gefunden.": "Nie znaleziono tankowania, do którego można to przypisać.",
+ "Aktueller Strompreis": "Aktualna cena energii elektrycznej",
  "Strom": "Prąd",
  "Kraftstoff": "Paliwo",
  "Bitte schick mir den Beleg (Foto vom Bon oder der Zapfsäule) oder tippe: Menge Betrag, z. B. 45,93 105,13": "Wyślij mi dowód (zdjęcie paragonu lub dystrybutora) albo wpisz: ilość kwota, np. 45,93 105,13",
