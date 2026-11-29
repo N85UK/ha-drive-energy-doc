@@ -188,6 +188,28 @@ def test_duplicate_same_km():
     assert "km" not in st.plausibility([a, c], 50.0, 12.0, phev=True)["a"], "andere Energieart: kein Duplikat"
 
 
+def test_electric_free_and_negative_tariffs():
+    free = {"id": "free", "ts": 1, "odometer": 1, "quantity": 10.0, "unit_price": 0.0, "total": 0.0, "consumption": None, "energy": "electric"}
+    credit = {"id": "credit", "ts": 2, "odometer": 2, "quantity": 10.0, "unit_price": -0.1, "total": -1.0, "consumption": None, "energy": "electric"}
+    normal = {"id": "normal", "ts": 3, "odometer": 3, "quantity": 10.0, "unit_price": 0.25, "total": 2.5, "consumption": None, "energy": "electric"}
+    warnings = st.plausibility([free, credit, normal], ev=True)
+    for entry in (free, credit, normal):
+        assert not {"price", "total", "qty"} & warnings[entry["id"]].keys(), warnings[entry["id"]]
+
+
+def test_electric_missing_cost_is_still_warned():
+    missing = {"id": "missing", "ts": 1, "odometer": 1, "quantity": 10.0, "unit_price": None, "total": None, "consumption": None, "energy": "electric"}
+    warnings = st.plausibility([missing], ev=True)["missing"]
+    assert warnings["price"] == {"k": "missing"}
+    assert warnings["total"] == {"k": "missing"}
+
+
+def test_zero_fuel_price_range_behavior_is_preserved():
+    fuel = {"id": "fuel", "ts": 1, "odometer": 1, "quantity": 10.0, "unit_price": 0.0, "total": 0.0, "consumption": None}
+    warnings = st.plausibility([fuel], capacity=50.0)["fuel"]
+    assert "price" not in warnings
+
+
 for n, fn in list(globals().items()):
     if n.startswith("test_"):
         fn(); print("ok", n)

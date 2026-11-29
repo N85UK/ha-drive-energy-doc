@@ -27,7 +27,7 @@ class V:
     def currency_note(self, o): return ""
 
 
-now = time.time()
+now = datetime(2026, 10, 6, 12).timestamp()  # Keep all three examples on the same local date.
 fuel = {"id": "f", "ts": now - 3600, "receipt": True, "quantity": 40.0, "kind": None, "photos": [], "note": ""}
 ev = {"id": "e", "ts": now - 1800, "receipt": True, "quantity": 12.0, "energy": "electric", "photos": [], "note": ""}
 empty = {"id": "t", "ts": now - 600, "receipt": False, "quantity": None, "photos": [], "note": ""}   # nur Tacho-Foto
@@ -61,6 +61,7 @@ detmod = importlib.import_module("drive_energy_doc.detector")
 FuelDetector = detmod.FuelDetector
 ns2 = {"stats": stats, "time": time, "datetime": datetime, "uuid": __import__("uuid"), "asyncio": asyncio, "FuelDetector": FuelDetector, "CONF_LEVEL_EL": "lvl_el", "CONF_ODOMETER": "odo", "CONF_TRACKER": "trk", "CONF_POWER": "pwr", "CONF_WB_ENERGY": "wbe", "CONF_WB_POWER": "wbp", "CONF_PLUG": "plug", "CONF_WB_PRICE": "wbpr", "wallbox": __import__("wallbox") if False else None, "CONF_CHARGE_TYPE": "ctype", "CONF_LEVEL": "lvl", "charge": charge, "DOMAIN": "drive_energy_doc",
        "callback": lambda f: f, "Event": object, "dt_util": ns["dt_util"]}
+ns2["tariff"] = importlib.import_module("drive_energy_doc.tariff")
 for name in ("_state_changed", "_tick", "_detectors", "_pending_for", "_valid_pending", "_finish"):
     node = fns[name]
     node.decorator_list = []
@@ -132,6 +133,7 @@ v2.hass.tasks.clear()
 v2.detector_el.pending.last_increase_ts -= 1000   # lange nichts mehr gestiegen: Vorgang ist fertig
 v2._tick(None)
 for c in v2.hass.tasks: asyncio.run(c)
+v2.hass.tasks.clear()
 assert len(v2.data["entries"]) == 1, v2.data["entries"]
 e_el = v2.data["entries"][0]
 assert e_el["est_quantity"] == 3.6 and e_el["quantity"] == 3.6 and e_el["quantity_source"] == "berechnet", e_el   # Schätzung bleibt am Eintrag, ohne Belege kein Korrekturfaktor
@@ -146,4 +148,5 @@ v2.o["lvl"] = "sensor.tank"
 v2.detector.prev_level = 40.0
 v2._state_changed(Ev("sensor.tank"))
 assert v2.detector.pending and v2.detector.pending.valid and v2.detector_el.pending is None
+for c in v2.hass.tasks: asyncio.run(c)
 print("OK: Ladeerkennung (zweiter Sensor) und Abschluss")

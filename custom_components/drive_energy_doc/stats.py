@@ -167,7 +167,7 @@ def plausibility(entries: list[dict[str, Any]], capacity: float = 0.0, capacity_
         w: dict[str, dict[str, Any]] = {}
         out[e["id"]] = w
         if e.get("kind") == "extra":
-            if not e.get("total"):
+            if e.get("total") is None:
                 w["total"] = {"k": "missing"}   # Zubehör ohne Betrag
             if e.get("odometer") is None:
                 w["km"] = {"k": "missing"}
@@ -175,15 +175,15 @@ def plausibility(entries: list[dict[str, Any]], capacity: float = 0.0, capacity_
         electric = ev or energy_of(e) == "electric"
         q, p, tot = e.get("quantity"), e.get("unit_price"), e.get("total")
         for col, val in (("qty", q), ("total", tot), ("km", e.get("odometer"))):   # unvollständig: Angabe fehlt (Fragezeichen)
-            if not val:
+            if val is None or (not val and col != "total"):
                 w[col] = {"k": "missing"}
-        if not p and not (q and tot):
+        if p is None and not (q is not None and tot is not None):
             w["price"] = {"k": "missing"}
-        if q and p and tot and abs(q * p - tot) > 0.05 + 0.0005 * q:
+        if q is not None and p is not None and tot is not None and abs(q * p - tot) > 0.05 + 0.0005 * q:
             hint = {"k": "calc", "q": q, "p": p, "calc": round(q * p, 2), "t": tot}
             w["qty"] = w["price"] = w["total"] = hint
         lo, hi = (0.05, 1.5) if electric else (0.8, 3.5)
-        if p and not lo <= p <= hi and "price" not in w:
+        if p and (not electric or p > 0) and not lo <= p <= hi and "price" not in w:
             w["price"] = {"k": "range", "v": p, "lo": lo, "hi": hi}
         cap = capacity_el if (phev and energy_of(e) == "electric") else capacity
         if q and cap and q > cap * 1.15 and "qty" not in w:
@@ -245,7 +245,7 @@ def _flag_duplicates(entries: list[dict[str, Any]], out: dict[str, dict[str, dic
     groups: dict[tuple, list[dict[str, Any]]] = {}
     for e in sorted(entries, key=lambda x: x["ts"]):
         q, tot = e.get("quantity"), e.get("total")
-        if e.get("kind") == "extra" or not (q and tot):
+        if e.get("kind") == "extra" or q is None or q <= 0 or tot is None:
             continue
         groups.setdefault((energy_of(e), round(q, 2), round(tot, 2)), []).append(e)
     for grp in groups.values():

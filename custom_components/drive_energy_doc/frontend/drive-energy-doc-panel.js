@@ -5,7 +5,7 @@ const FUEL_GRADES = { diesel: "Diesel", diesel_premium: "Diesel Premium", e10: "
 const COLS = ["nr", "date", "start", "end", "lfrom", "lto", "km", "station", "qty", "ctype", "kcar", "kwb", "pavg", "ppk", "price", "total", "cons", "sol", "loss", "receipt", "note", "act"];
 const DEF_HIDE = ["start", "end", "lfrom", "lto", "ctype", "kcar", "kwb", "pavg", "ppk"];   // Laden von / bis: vorhanden, aber zunächst ausgeblendet
 
-const VERSION = "0.1.87";
+const VERSION = "0.2.0";
 
 class DriveEnergyDocPanel extends HTMLElement {
   set hass(h) {
@@ -377,13 +377,13 @@ class DriveEnergyDocPanel extends HTMLElement {
     let prevKm = null;
     [...v.entries].filter(x => x.kind !== "extra" && x.odometer != null).sort((a, b) => a.ts - b.ts).forEach(x => { if (prevKm != null && x.odometer > prevKm && x.odometer - prevKm < 5000) kmOf[x.id] = x.odometer - prevKm; prevKm = Math.max(prevKm || 0, x.odometer); });
     const add = (g, e) => {
-      if (e.total) g.total += e.total;
+      if (e.total != null) g.total += e.total;
       if (e.kind === "extra") return;
       g.n++;
       const u = unitOf(e);
       g.km += kmOf[e.id] || 0;
       if (e.consumption && e.cons_km) { g.cq[u] += e.consumption * e.cons_km / 100; g.ck[u] += e.cons_km; }   // Verbrauch nach Strecke gewichtet
-      if (e.quantity) { g.q[u] += e.quantity; if (e.total) { g.qp[u] += e.quantity; g.tp[u] += e.total; } }
+      if (e.quantity) { g.q[u] += e.quantity; if (e.total != null) { g.qp[u] += e.quantity; g.tp[u] += e.total; } }
       if (e.quantity_source === "wallbox" && e.wb_kwh && e.est_quantity) { g.wb += e.wb_kwh; g.wbEst += e.est_quantity; }
       if (e.solar_pct != null && e.quantity) { g.solQ += e.quantity; g.solW += e.solar_pct * e.quantity; }
     };

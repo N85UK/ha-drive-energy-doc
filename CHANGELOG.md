@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 (29.11.2026)
+
+First N85UK fork release, based on AlphaLima 0.1.87.
+
+- Electric vehicles can use a home or wallbox tariff in pounds or pence per kWh. Free charging and negative prices carry through to the log, totals and averages.
+- Electricity price settings describe the Home Assistant currency. CSV exports label the amount column with that currency. Existing entries and configuration can be used directly.
+
 ## 0.1.87 (28.11.2026)
 - Ladeart: Meldet das Auto den Ladestand erst nach der Ladung (z. B. Audi, Ladestand veraltet), wurde der Ladeart-Sensor nie abgetastet und AC fehlte. Hat die Heim-Wallbox die Menge geliefert, gilt jetzt AC (Quelle „Wallbox“).
 - HACS: Jedes Release bekommt die Datei `drive_energy_doc.zip` (Inhalt von `custom_components/drive_energy_doc`), HACS installiert daraus (`zip_release` in hacs.json) und zeigt im Store die Zahl der Downloads. Wird der Tag einer Beta verschoben, ersetzt der Release-Workflow nur die ZIP-Datei, statt mit „Release existiert schon“ abzubrechen.

@@ -10,6 +10,8 @@
 
 [🇬🇧 English](README.md) · 🇩🇪 Deutsch
 
+Dies ist der Fork von N85UK des [Upstream-Projekts von AlphaLima](https://github.com/AlphaLima/ha-drive-energy-doc). Lizenz und Namensnennung des Originals bleiben erhalten. Um diesen Fork über HACS zu installieren, füge `N85UK/ha-drive-energy-doc` als benutzerdefiniertes Integrations-Repository hinzu.
+
 ### Das smarte, vollautomatische Tankbuch
 
 Ein **Tank- und Ladebuch für beliebig viele Fahrzeuge** (Verbrenner und Elektro), das sich vollautomatisch selbst führt.
@@ -267,7 +269,9 @@ Elektroautos funktionieren genauso wie Verbrenner; die Unterschiede im Überblic
 
 **Menge:** kWh = Zuwachs in % × Akkukapazität. Das ist die Energie **im Akku**; an der Steckdose oder Wallbox wird wegen der Ladeverluste meist etwas mehr verbraucht. Willst du es genau, schick den Wert vom Beleg oder der Ladesäule (z. B. `38,2 0,39 14,90`); der Beleg hat immer Vorrang.
 
-**Preis:** Es gibt keine Tankstellensuche. Stattdessen nimmt die Integration den **Strompreis je kWh** aus den *Globalen Einstellungen*: eine feste Zahl (z. B. `0,32`) oder eine Entität, die den aktuellen Preis liefert (z. B. dynamischer Tarif, Helfer oder Sensor). So bekommt jedes Laden **zu Hause** automatisch Preis und Kosten. Beim **öffentlichen Laden** schickst du die App-Rechnung oder ein Foto der Ladesäule per Telegram; die KI liest kWh, Preis und Summe, und der Beleg ersetzt den eingestellten Preis.
+**Preis:** Es gibt keine Tankstellensuche. Stattdessen nimmt die Integration den **Strompreis je kWh in der in Home Assistant eingestellten Währung** aus den *Globalen Einstellungen*: eine feste Zahl oder eine Entität, die den aktuellen Preis liefert (z. B. dynamischer Tarif, Helfer oder Sensor). `GBP/kWh` und `£/kWh` bedeuten Pfund. `p/kWh`, `GBp/kWh` und `GBX/kWh` sind Pence und werden in Pfund umgerechnet. Einheitenlose Altwerte werden als Hauptwährung von Home Assistant je kWh interpretiert. Kostenlose und negative Strompreise werden unterstützt. Der optionale Preis der Heim-Wallbox verwendet dieselben Währungs- und Einheitenregeln. Ohne zugeordnete Wallbox gilt auch unterwegs der globale Preis bei Erkennung der Ladung. Fehlt er dann, wird der verfügbare Preis beim Abschluss verwendet. Ein Beleg der öffentlichen Ladesäule kann die Schätzung durch den tatsächlich gezahlten Preis ersetzen.
+
+Die in Home Assistant eingestellte Währung ist die Basis des Tankbuchs. Bei einer Home-Assistant-Installation mit GBP bleiben GBP-Belege in GBP. Fremdwährungsbelege werden mit dem Kurs ihres Belegdatums umgerechnet. Originalbetrag und Originalwährung bleiben in der Notiz des Eintrags erhalten. Bei einer EUR-Installation werden GBP-Belege in EUR umgerechnet.
 
 **Verbrauch:** Gerechnet wird wie beim Verbrenner nach Voll-zu-Voll, Ergebnis in **kWh/100 km**. Als „voll“ gilt ein Ladevorgang ab **30 %** Zuwachs; kleinere Ladungen werden bis zur nächsten größeren aufaddiert. Dafür braucht es Kilometerstände (Sensor, Tacho-Foto oder `km 54210`).
 
@@ -299,7 +303,7 @@ Für Autos, die zu Hause laden, lässt sich eine Wallbox ergänzen. Was man wirk
 |---|---|
 | Zählerstand der Wallbox (kWh) | Gesamtzähler der Wallbox, wächst nur beim Laden (Wh-Zähler werden umgerechnet). Ohne ihn gilt nichts von dem Folgenden. |
 | Ladeleistung der Wallbox | Aktuelle Leistung. Macht den Beginn genauer (letzter Ruhestand vor der Ladung) und zeigt die kW in der Live-Zeile. |
-| Preis €/kWh der Ladung | Eine Entität (Sensor, Eingabezahl), z. B. ein Mischpreis aus Netz und Solarstrom. Leer = Strompreis aus den globalen Einstellungen. |
+| Preis je kWh der Ladung | Eine Entität (Sensor, Eingabezahl), z. B. ein Mischpreis aus Netz und Solarstrom. Leer = Strompreis aus den globalen Einstellungen. |
 | Solaranteil der Ladung in % | Ein Sensor mit dem aktuellen Solaranteil. |
 | Stecker: Auto angesteckt | Binär- oder Textsensor (`on`/`off`, `connected`/`disconnected`, `charging`, `available` …). Damit endet eine Ladung beim Abstecken. |
 
@@ -333,7 +337,7 @@ Nach der Einrichtung erscheint das Panel in der Seitenleiste, benannt nach der S
 - Kennzeichen-Darstellung (alle europäischen Länder, EU-Ring bzw. gelb für NL/GB), Fahrzeugbild und -typ in der Kopfzeile. Bei mehreren Fahrzeugen öffnet ein Klick auf den Kopfbereich (Logo, Fahrzeugtyp, Kennzeichen) einen Auswahldialog mit allen Fahrzeugen. Kennzeichen und Land stellst du in der Konfiguration des Fahrzeugs ein.
 - Belegfotos und Tacho-Fotos mit Vorschau beim Überfahren, Löschen mit Rückfrage; Foto-Upload, auch **mehrere Fotos auf einmal** (Fortschrittsdialog mit Abbrechen, Verarbeitung nach Aufnahmezeit, Übersicht mit Warnungen am Ende). Rückfragen im Dialog haben fertige Antwort-Knöpfe (z. B. „Übernehmen“, „Neuer Eintrag“, „Abbrechen“).
 - Bearbeiten und manueller Eintrag („+“) in **einem Dialog mit allen Feldern** (Art: Kraftstoff bzw. Strom oder Zubehör / Verbrauchsmaterial, auch nachträglich umstellbar; Datum und Uhrzeit, Menge, Preis, Betrag, Kilometerstand, Notiz), Ort mit kleiner Google-Maps-Verknüpfung.
-- **Fremdwährung:** Belege in CHF, PLN, CZK, GBP, SEK, DKK u. a. werden zum EZB-Tageskurs des Belegdatums in Euro umgerechnet. Die Notiz enthält Originalbetrag, Euro-Betrag und den verwendeten Kurs. Ist kein Kurs abrufbar, bleiben die Werte unverändert und die Notiz warnt.
+- **Fremdwährung:** Fremdwährungsbelege werden zum EZB-Referenzkurs für das Belegdatum in die in Home Assistant eingestellte Währung umgerechnet. Die Notiz enthält Originalwährung, Originalbetrag, umgerechneten Betrag und Wechselkurs. Ist kein Kurs abrufbar, bleiben die Werte unverändert und die Notiz warnt.
 - **Kategorie aus dem Beleg:** Die KI erkennt AdBlue, Öl, Scheibenreiniger, Autowäsche und sonstiges Zubehör und legt einen eigenen Zubehör-Eintrag an (nie wird ein Tankvorgang überschrieben). Ist ein Foto nicht lesbar, öffnet sich der Dialog „Eintrag von Hand“ mit dem Foto. Ist die KI überlastet (Google 503), gibt es einen Warnhinweis statt einer falschen Meldung.
 - **Fotos:** sprechende Dateinamen (`2026-10-15_1240_Oel_Haendler.jpg`), komprimiert gespeichert; Zubehör-Zeilen sind farbig hinterlegt, die Liste hat einen Zeilen-Cursor und ist standardmäßig nach Nummer absteigend sortiert. Testbelege (auch verknittert, ausgeblichen, schlecht beleuchtet) liegen in `tests/test_images_zubehoer/`.
 - **CSV-Export** (Excel-tauglich) und **Druck/PDF** (Hoch- oder Querformat, mit oder ohne Belege).
@@ -360,8 +364,7 @@ Nachricht einspeisen) und `drive_energy_doc.test_message`.
 
 ## Installation und Einrichtung
 
-**Marketplace / HACS:** Im Marketplace von Home Assistant (ab 2026.11; vorher in HACS) nach *Drive Energy Doc* suchen, installieren, HA neu starten. *Ausweichweg, solange die Integration noch nicht im Standardkatalog steht (oder die Suche sie nicht findet):* das Repository `AlphaLima/ha-drive-energy-doc` als benutzerdefiniertes Repository hinzufügen (Typ *Integration*; dafür wird ein GitHub-Konto verbunden). Updates erscheinen dort, sobald ein neues Release veröffentlicht ist; Beta-Versionen sieht nur, wer Vorabversionen anzeigen lässt. **Manuell:** den Ordner `custom_components/drive_energy_doc` nach `config/custom_components/` kopieren,
-HA neu starten.
+**Marketplace / HACS:** Um diesen Fork von N85UK zu installieren, füge `N85UK/ha-drive-energy-doc` als benutzerdefiniertes Repository hinzu (Typ *Integration*), installiere es und starte Home Assistant neu. HACS bezieht Updates vom ausgewählten Repository. Für Betaversionen müssen Vorabversionen aktiviert sein. **Manuell:** Den Ordner `custom_components/drive_energy_doc` aus diesem Fork nach `config/custom_components/` kopieren und Home Assistant neu starten.
 
 Dann *Einstellungen → Geräte & Dienste → Integration hinzufügen → Drive Energy Doc*:
 

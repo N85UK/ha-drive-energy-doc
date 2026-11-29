@@ -22,7 +22,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import channels as chan
-from . import charge, curve, messages, receipt, stats, units, wallbox
+from . import charge, curve, messages, receipt, stats, tariff, units, wallbox
 from .const import *  # noqa: F403
 from .detector import FuelDetector
 from .price import lookup, resolve_provider
@@ -576,13 +576,7 @@ class Vehicle:
             self._panel("changed", live=True)
 
     def _wb_price_now(self) -> float | None:
-        raw = self.o.get(CONF_WB_PRICE)
-        if not raw:
-            return None
-        try:
-            return float(raw)
-        except (TypeError, ValueError):
-            return self._read_float(str(raw))
+        return tariff.read_rate(self.hass, self.o.get(CONF_WB_PRICE))
 
     def _wb_match(self, done: dict, est: float | None) -> tuple[float | None, str | None]:
         """Energie der Heim-Wallbox für diese Ladung: (kWh, None) oder (None, Grund), wenn sie nicht zugeordnet werden kann."""
@@ -731,10 +725,16 @@ class Vehicle:
         """Kilometerstand, Preis und Betrag der laufenden Ladung (vorläufig: mittlerer Preis bisher, sonst aktueller Preis)."""
         out["odometer"] = odometer if odometer is not None else self._read_odo()
         n = ex.get("wbp_n")
-        price = (ex["wbp_sum"] / n) if n else (self._wb_price_now() if out.get("wb_kwh") else None) or self._electric_price()
-        out["unit_price"] = round(price, 4) if price else None
+        price = ex["wbp_sum"] / n if n else None
+        if price is None and out.get("wb_kwh") is not None:
+            price = self._wb_price_now()
+        if price is None:
+            price = ex.get("unit_price")
+        if price is None:
+            price = self._electric_price()
+        out["unit_price"] = round(price, 4) if price is not None else None
         q = out.get("wb_kwh") if out.get("wb_kwh") is not None else est
-        out["total"] = round(q * price, 2) if (q and price) else None
+        out["total"] = tariff.cost(q, price)
 
     def _live_provisional(self, det) -> dict | None:
         """Die Wallbox liefert, das Auto hat aber noch keinen Anstieg gemeldet (der Ladestand kommt oft erst nach Minuten): Zeile schon jetzt anzeigen."""
@@ -803,7 +803,7 @@ class Vehicle:
         target = p.extras if p else (pending or {})
         if self.electric or (self.detector_el is not None and det is self.detector_el):
             price = self._electric_price()
-            if price:
+            if price is not None:
                 target.update(unit_price=price, price_source="eingestellt")
         else:
             cfg = get_settings(self.hass)
@@ -818,13 +818,7 @@ class Vehicle:
         return target
 
     def _electric_price(self) -> float | None:
-        raw = get_settings(self.hass).get(CONF_EL_PRICE)
-        if not raw:
-            return None
-        try:
-            return float(raw)
-        except (TypeError, ValueError):
-            return self._read_float(str(raw))
+        return tariff.read_rate(self.hass, get_settings(self.hass).get(CONF_EL_PRICE))
 
     # ---------------------------------------------------------------- Tankende
     async def _finish(self, done: dict, el: bool = False) -> None:
@@ -895,11 +889,11 @@ class Vehicle:
                 entry["solar_pct"] = round(max(0.0, min(100.0, ex["wbs_sum"] / ex["wbs_n"])))
             n = ex.get("wbp_n")
             price = (ex["wbp_sum"] / n) if n else self._wb_price_now()
-            if price:
+            if price is not None:
                 entry["unit_price"], entry["price_source"] = round(price, 4), "Wallbox"
         elif wb_note:
             entry["wb_note"] = wb_note   # Wallbox ist eingerichtet, aber die Menge wurde nicht übernommen (geteilt, kein Verlauf, passt nicht)
-        entry["total"] = round(qty * entry["unit_price"], 2) if qty and entry["unit_price"] else None
+        entry["total"] = tariff.cost(qty, entry["unit_price"])
         if kind == "electric" and self._curve:
             pts = curve.trim([x for x in self._curve if x[0] >= done["start_ts"] - 6 * 3600])
             self._curve = []
@@ -1073,9 +1067,9 @@ class Vehicle:
         lv = f"{e['level_from']:.0f} → {e['level_to']:.0f} %, " if e.get("level_from") is not None and e.get("level_to") is not None else ""
         if e.get("quantity") or not extra:
             lines.append(f"{q} ({lv}{self.tr(e['quantity_source'])})")
-        if e.get("unit_price"):
+        if e.get("unit_price") is not None:
             lines.append(self._dec(f"{(units.price(self.units, e['unit_price']) if fuel else e['unit_price']):.3f} {self._sym()}{'/' + unit if unit else ''} ({self.tr(e.get('price_source') or '?')})"))
-        if e.get("total"):
+        if e.get("total") is not None:
             lines.append(self.tr("Summe {0} €", self._dec(f"{e['total']:.2f}")).replace("€", self._sym()))
         if e.get("note"):
             lines.append("💱 " + e["note"] if (e.get("orig") or {}).get("note") or "EZB" in e["note"] or "EUR" in e["note"] else "📝 " + e["note"])
@@ -2080,7 +2074,10 @@ class Vehicle:
     def to_csv(self) -> str:
         buf = io.StringIO()
         w = csv.writer(buf, delimiter=";")
-        w.writerow([self.tr(f) for f in ["nr"] + CSV_FIELDS])
+        headers = [self.tr(f) for f in ["nr"] + CSV_FIELDS]
+        amount_column = 1 + CSV_FIELDS.index("betrag_eur")
+        headers[amount_column] = headers[amount_column].removesuffix("_eur") + "_" + receipt.home_currency(self.hass).lower()
+        w.writerow(headers)
         numbers = self.numbers()
 
         def n(v, d=2):

@@ -7,7 +7,7 @@
         "data": {
           "channels": "Wie soll Drive Energy Doc mit dir kommunizieren?",
           "price_provider": "Preisquelle für Kraftstoff",
-          "electric_price": "Strompreis €/kWh (nur Elektro, Zahl oder Entität)",
+          "electric_price": "Strompreis je kWh für E-Autos (fester Betrag in der Home-Assistant-Währung oder Tarifsensor, z. B. £/kWh oder p/kWh)",
           "ai_task_entity": "KI zum Belegelesen (leer = Gemini automatisch)"
         }
       },
@@ -158,7 +158,7 @@
         "data": {
           "channels": "Wie soll Drive Energy Doc mit dir kommunizieren?",
           "price_provider": "Preisquelle für Kraftstoff",
-          "electric_price": "Strompreis €/kWh (nur Elektro, Zahl oder Entität)",
+          "electric_price": "Strompreis je kWh für E-Autos (fester Betrag in der Home-Assistant-Währung oder Tarifsensor, z. B. £/kWh oder p/kWh)",
           "ai_task_entity": "KI zum Belegelesen (leer = Gemini automatisch)"
         }
       },
@@ -294,7 +294,7 @@
         "data": {
           "wb_energy_entity": "Zählerstand der Wallbox (kWh, wächst nur beim Laden)",
           "wb_power_entity": "Ladeleistung der Wallbox (optional, genauerer Beginn)",
-          "wb_price_entity": "Preis €/kWh der Ladung (Sensor, z. B. Mischpreis; leer = Strompreis aus den Einstellungen)",
+          "wb_price_entity": "Wallbox-Preis je kWh (Tarifsensor, z. B. £/kWh oder p/kWh, standardmäßig gilt der globale Strompreis)",
           "wb_solar_entity": "Solaranteil der Ladung in % (Sensor, optional)",
           "plug_entity": "Stecker: Auto angesteckt (Sensor, optional; die Ladung endet dann erst beim Abstecken oder Wegfahren)"
         }

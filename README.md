@@ -11,6 +11,7 @@
 
 🇬🇧 English · [🇩🇪 Deutsch](README.de.md)
 
+This is the N85UK fork of [AlphaLima's upstream project](https://github.com/AlphaLima/ha-drive-energy-doc). It retains the upstream licence and credits. To install this fork through HACS, add `N85UK/ha-drive-energy-doc` as the custom Integration repository.
 
 ### The smart, fully automatic fuel and charging log
 
@@ -231,7 +232,9 @@ Electric cars work just like combustion cars; the differences at a glance:
 
 **Quantity:** kWh = increase in % × battery capacity. This is the energy **in the battery**; at the socket or wallbox somewhat more is usually consumed because of charging losses. If you want it exact, send the value from the receipt or the charger (e.g. `38,2 0,39 14,90`); the receipt always wins.
 
-**Price:** There is no station lookup. Instead the integration uses the **electricity price per kWh** from the *global settings*: a fixed number (e.g. `0,32`) or an entity that supplies the current price (e.g. a dynamic tariff, helper or sensor). So every charge **at home** automatically gets price and cost. For **public charging** send the app invoice or a photo of the charger via Telegram; the AI reads kWh, price and total, and the receipt replaces the set price.
+**Price:** There is no station lookup. Instead the integration uses the **electricity price per kWh in Home Assistant's configured currency** from the *global settings*: a fixed number or an entity that supplies the current price (e.g. a dynamic tariff, helper or sensor). Prices in `GBP/kWh` and `£/kWh` are pounds. Prices in `p/kWh`, `GBp/kWh` and `GBX/kWh` are pence and are converted to pounds. A legacy unitless price is interpreted as the major unit of Home Assistant's configured currency per kWh. Zero and negative electricity prices are supported. The optional home-wallbox price uses the same currency and unit rules. Without a matched wallbox, each detected charge uses the global rate sampled when charging is first detected, or the available rate at completion if the first sample is missing. This can also apply away from home. A public charging receipt can replace the estimate with the price actually paid.
+
+Home Assistant's configured currency is the log's base currency. In a GBP installation, GBP receipts stay in GBP. Foreign-currency receipts are converted using the rate for the receipt date, with their original amounts and currency retained in the entry note. With a EUR installation, GBP receipts are converted to EUR.
 
 **Consumption:** Calculated full-to-full like for combustion cars, result in **kWh/100 km**. A charging session counts as "full" from **30 %** increase; smaller charges are added up until the next larger one. This needs mileages (sensor, odometer photo or `km 54210`).
 
@@ -298,7 +301,7 @@ After setup the panel appears in the sidebar, named after the Home Assistant sys
 - Receipt and odometer photos with a preview on hover (several photos: a picker), delete with confirmation, photo upload, also **several photos at once** (progress dialog with cancel, processing by capture time, summary with warnings at the end). Follow-up questions in the dialog have ready-made answer buttons (e.g. "Accept", "New entry", "Cancel").
 - Edit and manual entry ("+") in **one dialog with all fields** (type: fuel/electricity or accessory / consumable, changeable afterwards; date and time, quantity, price, amount, odometer, note), place with a small Google Maps link, notes as an icon.
 - Compact card view on phones.
-- **Foreign currency:** receipts in CHF, PLN, CZK, GBP, SEK, DKK and others are converted to euro at the ECB daily rate of the receipt date. The note holds the original amount, the euro amount and the rate used. If no rate is available the values stay unchanged and the note warns you.
+- **Foreign currency:** receipts are converted into the currency configured in Home Assistant at the date-specific ECB reference rate. The note retains the original currency and amounts, the converted amount and the rate. If no rate is available, the values remain unchanged and the note warns you.
 - **Category from the receipt:** the AI recognises AdBlue, oil, washer fluid, car wash and other accessories and creates its own accessory entry (a refuelling entry is never overwritten). If a photo cannot be read, the "manual entry" dialog opens with the photo. If the AI is overloaded (Google 503) you get a warning instead of a wrong message.
 - **Photos:** readable file names (`2026-10-15_1240_Oil_Merchant.jpg`), stored compressed; accessory rows are tinted, the list has a row cursor and is sorted by number descending by default. Test receipts (also crumpled, faded, badly lit) are in `tests/test_images_zubehoer/`.
 - **CSV export** (Excel-friendly) and **print/PDF** (portrait or landscape, with or without receipts).
@@ -322,7 +325,7 @@ Per vehicle: **status**, **last refuelling**, **last price**, **consumption** (a
 
 ## Installation and setup
 
-**Marketplace / HACS:** Search for *Drive Energy Doc* in the Home Assistant Marketplace (from 2026.11; before that in HACS), install, restart HA. *Fallback until the integration appears in the default catalog (or if the search does not find it):* add the repository `AlphaLima/ha-drive-energy-doc` as a custom repository (type *Integration*; this connects a GitHub account). Updates appear there as soon as a new release is published; beta versions are only shown to those who enable pre-releases. **Manually:** copy the folder `custom_components/drive_energy_doc` to `config/custom_components/` and restart HA.
+**Marketplace / HACS:** To install this N85UK fork, add `N85UK/ha-drive-energy-doc` as a custom repository (type *Integration*), then install it and restart HA. HACS follows releases from the selected repository. Enable pre-releases to see beta versions. **Manually:** copy the folder `custom_components/drive_energy_doc` from this fork to `config/custom_components/` and restart HA.
 
 Then *Settings → Devices & services → Add integration → Drive Energy Doc*:
 

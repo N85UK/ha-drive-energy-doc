@@ -25,6 +25,7 @@ class V:
     def _valid_pending(self): return None
     def _check_cons(self, entries, entry, km): return None
     def _read_float(self, x): return None
+    def _read_odo(self): return None
     def _fmt_km(self, k): return f"{k:.0f}"
     def _save(self): pass
     def _notify_entities(self): pass

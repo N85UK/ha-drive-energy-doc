@@ -7,7 +7,7 @@
         "data": {
           "channels": "How should Drive Energy Doc talk to you?",
           "price_provider": "Fuel price source",
-          "electric_price": "Electricity price €/kWh (EV only, number or entity)",
+          "electric_price": "EV electricity price per kWh (fixed amount in your Home Assistant currency, or a tariff entity such as £/kWh or p/kWh)",
           "ai_task_entity": "AI for reading receipts (empty = Gemini automatically)"
         }
       },
@@ -158,7 +158,7 @@
         "data": {
           "channels": "How should Drive Energy Doc talk to you?",
           "price_provider": "Fuel price source",
-          "electric_price": "Electricity price €/kWh (EV only, number or entity)",
+          "electric_price": "EV electricity price per kWh (fixed amount in your Home Assistant currency, or a tariff entity such as £/kWh or p/kWh)",
           "ai_task_entity": "AI for reading receipts (empty = Gemini automatically)"
         }
       },
@@ -294,7 +294,7 @@
         "data": {
           "wb_energy_entity": "Wallbox energy counter (kWh, only grows while charging)",
           "wb_power_entity": "Wallbox charging power (optional, more exact start)",
-          "wb_price_entity": "Price per kWh of the charge (sensor, e.g. mixed price; empty = electricity price from the settings)",
+          "wb_price_entity": "Wallbox price per kWh (tariff entity such as £/kWh or p/kWh, defaults to the global electricity price)",
           "wb_solar_entity": "Solar share of the charge in % (sensor, optional)",
           "plug_entity": "Plug: car connected (sensor, optional; the charge then only ends on unplugging or driving off)"
         }
